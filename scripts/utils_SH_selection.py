@@ -4,7 +4,7 @@ import os
 from joblib import Parallel, delayed
 
 # Ensure swd is in path
-package_dir = os.path.abspath("C:/Users/froll/Documents/Labo/Projets/Outils/swd")
+package_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "libs"))
 if package_dir not in sys.path:
     sys.path.insert(0, package_dir)
 

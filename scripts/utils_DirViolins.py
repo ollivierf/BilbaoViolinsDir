@@ -3,7 +3,7 @@ import matplotlib.pyplot as plt
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
 import sys, os
-package_dir = os.path.abspath("C:/Users/froll/Documents/Labo/Projets/Outils/swd")
+package_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "libs"))
 if package_dir not in sys.path:
     sys.path.insert(0, package_dir)
 
@@ -389,13 +389,19 @@ def build_causal_excitation(frq, desired_duration_s=40.0e-3, f0=12_500.0, fs=1_0
     pulse_signal = np.maximum(pulse_signal, 0.0)
 
     end_idx = pulse_samples // 2
-    impulse_signal[:end_idx] = np.flip(pulse_signal[:end_idx])
+    impulse_signal[:end_idx] = pulse_signal[:end_idx]
 
     dt = t_imp[1] - t_imp[0]
-    X_imp = np.sum(
-        impulse_signal[None, :] * np.exp(-1j * 2 * np.pi * frq[:, None] * t_imp[None, :]),
-        axis=1,
-    ) * dt
+    
+    # Compute DFT in chunks to avoid MemoryError
+    X_imp = np.zeros(len(frq), dtype=np.complex128)
+    chunk_size = 500
+    for i in range(0, len(frq), chunk_size):
+        f_chunk = frq[i:i+chunk_size]
+        X_imp[i:i+chunk_size] = np.sum(
+            impulse_signal[None, :] * np.exp(-1j * 2 * np.pi * f_chunk[:, None] * t_imp[None, :]),
+            axis=1,
+        ) * dt
 
     if plot:
         mag_db = 20 * np.log10(np.abs(X_imp) / (np.max(np.abs(X_imp)) + 1e-18) + 1e-18)
