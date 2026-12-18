@@ -1,0 +1,119 @@
+\hypertarget{optimal-spherical-harmonic-coefficients-step-by-step}{%
+\section{Optimal Spherical Harmonic Coefficients
+(Step-by-Step)}\label{optimal-spherical-harmonic-coefficients-step-by-step}}
+
+\textbf{Conversion of \texttt{run\_single\_violin\_jasa.py} to an
+interactive Jupyter Notebook.}
+
+This notebook processes a single violin, optimizes the truncation order
+and regularization (\(\lambda\)), and calculates the optimal Spherical
+Harmonics (SH) coefficients \(C_{mn}\).
+
+\hypertarget{import-libraries-setup-paths}{%
+\subsection{1. Import Libraries \& Setup
+Paths}\label{import-libraries-setup-paths}}
+
+We start by importing the necessary libraries for signal processing,
+spherical harmonic computation, and parallel computing. We also
+establish our project structure context.
+
+\hypertarget{load-target-data}{%
+\subsection{2. Load Target Data}\label{load-target-data}}
+
+We load the pre-computed complex Frequency Response Functions (FRFs)
+gathered from the violins arrays. The measurements \(P_{meas}(f)\)
+provide the spherical radiation data up to 12.5 kHz which must be fitted
+to spherical harmonic basis functions (up to \texttt{MAX\_ORDER}).
+
+\hypertarget{define-spherical-harmonic-basis-h_max-and-kappa}{%
+\subsection{\texorpdfstring{3. Define Spherical Harmonic Basis
+(\texttt{H\_max} and
+\texttt{Kappa})}{3. Define Spherical Harmonic Basis (H\_max and Kappa)}}\label{define-spherical-harmonic-basis-h_max-and-kappa}}
+
+We must define or load the real spherical harmonic radiation evaluation
+matrix (\texttt{H\_max}). Building this structure across the microphone
+grid up to \(l_{max}=15\) requires evaluating special functions over
+angular directions per measurement point. Pre-compiled \(H_{max}\) is
+cached if previously requested.
+
+\hypertarget{define-objective-function}{%
+\subsection{4. Define Objective
+Function}\label{define-objective-function}}
+
+The fitting optimization objective relies on measuring residuals
+\(||P_{meas} - H \cdot C_{mn}||_2\). Since the matrices are potentially
+poorly conditioned, Tikhonov regularization is added. A K-fold nested
+Cross Validation routine evaluates performance for varying SH
+truncations levels (\texttt{TrO}) spanning up to \texttt{MAX\_ORDER} and
+lambda Tikhonov values.
+
+\hypertarget{mathematical-process-svd-tikhonov-regularization-and-optimal-parameters}{%
+\subsubsection{Mathematical Process: SVD, Tikhonov Regularization, and
+Optimal
+Parameters}\label{mathematical-process-svd-tikhonov-regularization-and-optimal-parameters}}
+
+The forward mathematical model formulates the sound pressure field \(P\)
+at the microphone positions identically as a sum of spherical waves:
+\[ P_{meas} = H \cdot C_{mn} \] where
+\(H \in \mathbb{C}^{M \times N_{sh}}\) defines the spherical transfer
+matrix linking the source origin to the \(M\) microphones up to
+\(N_{sh} = (L+1)^2\) terms (where \(L\) is the truncation order).
+
+Because the matrix \(H\) is often severely ill-conditioned (especially
+for low frequencies and high orders), directly inverting it causes error
+amplification. We stabilize the inverse problem using \textbf{Singular
+Value Decomposition (SVD)}: \[ H = U \Sigma V^H \]
+
+And apply \textbf{Tikhonov Regularization} (\(\lambda\)) to filter out
+singularity limits during the pseudo-inverse reconstruction:
+\[ C_{mn} = V (\Sigma^2 + \lambda I)^{-1} \Sigma U^H P_{meas} \] where
+\(\Sigma\) contains the singular values \(s_i\).
+
+Two complementary error metrics are tracked over the full
+\((L, \lambda)\) grid:
+
+\textbf{1. In-sample SH reconstruction error \(L_{sh}\)} --- computed
+using \emph{all} \(M\) microphones:
+\[ L_{sh} = 10 \cdot \log_{10} \left( \frac{||P_{meas} - H \cdot C_{mn}^{full}||_2^2}{||P_{meas}||_2^2} \right) \]
+This measures how well the fitted coefficients reproduce the training
+data itself. It monotonically decreases with increasing \(L\) or
+decreasing \(\lambda\), so it cannot alone detect over-fitting.
+
+\textbf{2. Cross-validation error \(L_{cv}\)} --- computed by \(K\)-fold
+hold-out: 1. \textbf{Split dataset}: Divide \(M\) microphones into a
+fixed training subset and a validation subset. 2. \textbf{Train}:
+Compute \(C_{mn}^{train}\) using the training subset only. 3.
+\textbf{Predict}: Project responses backward onto the validation array
+subsets: \(P_{rec}^{val} = H_{val} \cdot C_{mn}^{train}\). 4.
+\textbf{Evaluate Error}:
+\(\epsilon_{cv} = 10 \cdot \log_{10} \left( \frac{||P_{meas} - P_{rec}||_2^2}{||P_{meas}||_2^2} \right)\).
+
+To select the unconditionally \textbf{optimal \((L, \lambda)\)}, the
+minimum of \(L_{cv}\) (not \(L_{sh}\)) is used, applying a soft
+\(0.1\,\text{dB}\) threshold to favor the smallest order and highest
+regularization within the near-optimal region. The corresponding
+\(L_{sh}\) value at the selected \((L, \lambda)\) is stored as
+\texttt{best\_Lsh}, providing a diagnostic of in-sample fit quality at
+the CV-optimal operating point.
+
+\hypertarget{optimize-sh-coefficients}{%
+\subsection{5. Optimize SH
+Coefficients}\label{optimize-sh-coefficients}}
+
+Using Joblib, we parallelize this optimization mapping logic over all
+frequencies inside the selected frequency band simultaneously. This maps
+the minimal reconstruction errors \(||P_{rec} - P_{meas}||_2^2\) towards
+resolving the true global analytical projection of the optimal signal
+Spherical Coefficients \(C_{mn}\).
+
+\hypertarget{evaluate-optimal-reconstruction}{%
+\subsection{6. Evaluate Optimal
+Reconstruction}\label{evaluate-optimal-reconstruction}}
+
+Finally we construct the continuous Spherical Harmonic spatial grid
+components for saving: using the regularized Tikhonov pseudo-inverse on
+\texttt{H\_max} computed specifically with the uniquely optimal
+configuration \(C_{mn}\). The overall data structure bounds the SH
+parameters \(C_{mn}\), lambda filters, validation error threshold limits
+\texttt{Lcv\_all} and the actual evaluation limits \texttt{Lsh\_all}. We
+finish the script outputting the final saved arrays to memory.
