@@ -49,3 +49,13 @@ logs/
 *.parquet
 *.feather
 *.zarr/
+
+# Slurm job output
+slurm/**/*.out
+slurm/**/*.err
+slurm-*.out
+*.out
+*.err
+
+# Stray files / local-only
+/401
